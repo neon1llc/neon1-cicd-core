@@ -61,7 +61,7 @@ fi
 # the start in GITHUB_OUTPUT. In GitHub that is the step's own file, so the note is there even when the whole deploy is killed. For the same
 # reason the commit is kept before anything starts, and the old one is put back when nothing was applied
 notes=${GITHUB_OUTPUT:-$lock/notes}; touch "$notes"; before=$(wc -l < "$notes"); finished=
-applied() { tail -n "+$((before + 1))" "$notes" | grep -q '^applied='; }
+applied() { grep -q '^applied=' <<<"$(tail -n "+$((before + 1))" "$notes")"; }
 keep() {
   local result=$?
   trap - EXIT; trap '' HUP INT TERM
