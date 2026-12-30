@@ -2,6 +2,12 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
+## v0.1.2 - 2026-12-30
+
+- `dev-live.sh`: a plan alone is no longer kept as what dev runs.
+- `dev-live.sh`: after a rollback branch was shipped to dev, the next normal deploy goes past it. Another branch's work is still never undone by accident.
+- A new version that undoes another one (`"wayBack": true` in `.github/cicd.json`) no longer undoes the same work on dev.
+
 ## v0.1.1 - 2026-12-30
 
 - Putting an earlier version back works: a version's commit is read at the address GitHub answers.

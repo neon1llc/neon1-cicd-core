@@ -34,6 +34,11 @@ one_way() {
   if git cat-file -e "$1:.github/cicd.json" 2>/dev/null; then git show "$1:.github/cicd.json" | jq -r '.oneWay[]?'; fi
 }
 
+# Whether this commit's .github/cicd.json says "wayBack": true, as a version made to undo another one does
+way_back() {
+  git cat-file -e "$sha:.github/cicd.json" 2>/dev/null && [ "$(git show "$sha:.github/cicd.json" | jq -r '.wayBack // false')" = true ]
+}
+
 on_newest_main() {
   local head
   head=$(gh api "$repo/commits/main" --jq .sha) || stop "Could not read main"
@@ -139,8 +144,8 @@ sync() {
   local version at merged before after dev
   version=$(grep -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | head -1 | cut -c4-)
   at=$(tagged "$version") || stop "Could not read the tags"
-  # An earlier release was put back on main. Dev keeps its newer files and only records the merge, so its next release brings them back
-  if [ -n "$at" ] && [ "$at" != "$sha" ]; then
+  # An earlier release was put back on main, under its own version or a new one. Dev keeps its newer files and only records the merge, so its next release brings them back
+  if { [ -n "$at" ] && [ "$at" != "$sha" ]; } || way_back; then
     dev=$(gh api "$repo/commits/dev" --jq .sha)
     after=$(gh api "$repo/commits/$dev" --jq .commit.tree.sha)
     merged=$(gh api "$repo/git/commits" -f message="Merge main into dev, keeping dev's files" -f tree="$after" -f "parents[]=$dev" -f "parents[]=$sha" --jq .sha)

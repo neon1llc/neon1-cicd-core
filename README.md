@@ -93,6 +93,8 @@ The answer is only as good as the live checks. It says that two versions ran sid
 
 To go back on dev, commit the earlier version's files to `dev`, and it deploys like any other change. In production, restore all of them on `main`, except `.github`, and start the two runs with `rollback` set to that version's tag. That stops when the version is from before a `oneWay` line. Its neighbors aren't checked there, because the workflow can't read other repositories, so ask `back prod` first.
 
+A way back can also be a new version, when the earlier files need changes to live with today's data. Put `"wayBack": true` in its `.github/cicd.json`. After it ships, dev records it and keeps its own files. Without that line, the merge into dev would undo the same work there.
+
 Anyone who can push a workflow to a repository can write a record in it. The answer is a help to the people who deploy, and no protection against one of them.
 
 ## After a deploy was killed

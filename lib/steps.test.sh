@@ -96,6 +96,19 @@ mkdir "$work/dev-live-x.lock"; echo $$ > "$work/dev-live-x.lock/pid"
 no "but never a running one's" "$here/dev-live.sh" x -- ship work
 rm -r "$work/dev-live-x.lock"
 [ "$was" != "$(cat "$work/marker")" ] || fail "dev moved on"
+was=$(cat "$work/marker"); git commit -q --allow-empty -m planned; git update-ref refs/remotes/origin/dev HEAD
+yes "a plan alone passes" "$here/dev-live.sh" x -- ship work --plan-only
+[ "$(cat "$work/marker")" = "$was" ] || fail "and isn't taken for what dev runs"
+yes "then its deploy goes on" "$here/dev-live.sh" x -- ship work
+git checkout -q --detach HEAD~1; git commit -q --allow-empty -m back; git update-ref refs/remotes/origin/rollback/v1 HEAD
+yes "a rollback branch is shipped on purpose" "$here/dev-live.sh" x --rollback -- ship work
+git checkout -q --detach origin/dev
+yes "and the next deploy goes past it" "$here/dev-live.sh" x -- ship work
+git update-ref -d refs/remotes/origin/rollback/v1; git checkout -q --detach HEAD~1; git commit -q --allow-empty -m side; git update-ref refs/remotes/origin/feat/side HEAD
+yes "a side branch is shipped on purpose too" "$here/dev-live.sh" x --rollback -- ship work
+git checkout -q --detach origin/dev
+no "but its work is never undone by accident" "$here/dev-live.sh" x -- ship work
+yes "only on purpose" "$here/dev-live.sh" x --rollback -- ship work
 touch stray; no "stray files are refused" "$here/dev-live.sh" x -- ship work; rm stray
 no "a deploy that can't be kept fails" AWS_DOWN=1 "$here/dev-live.sh" x -- ship work
 unset GITHUB_ACTIONS

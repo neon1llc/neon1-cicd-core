@@ -105,3 +105,8 @@ no "a merge that conflicts says so" MERGE=conflict "$r" sync deploy
 : > "$CALLS"; yes "a release put back leaves dev's files alone" TAGS="v1.1.0 bbb" "$r" sync deploy
 grep -q "parents\[\]=.* -f parents\[\]=$GITHUB_SHA" "$CALLS" && grep -q "PATCH repos/neon1llc/x/git/refs/heads/dev -f sha=recorded" "$CALLS" || fail "the merge is recorded"
 if grep -Eq "/merges|workflow run" "$CALLS"; then fail "dev's files were changed"; fi
+mkdir -p .github; echo '{ "with": [], "oneWay": [], "wayBack": true }' > .github/cicd.json; git add .; git commit -qm back
+: > "$CALLS"; yes "nor does a new version that undoes one" GITHUB_SHA="$(git rev-parse HEAD)" "$r" sync deploy
+grep -q "PATCH repos/neon1llc/x/git/refs/heads/dev -f sha=recorded" "$CALLS" || fail "the merge is recorded"
+if grep -Eq "/merges|workflow run" "$CALLS"; then fail "dev's files were changed"; fi
+git reset -q --hard HEAD~1
