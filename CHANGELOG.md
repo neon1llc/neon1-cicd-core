@@ -2,6 +2,11 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
+## v0.1.1 - 2026-12-30
+
+- Putting an earlier version back works: a version's commit is read at the address GitHub answers.
+- `release.sh next` checks a version before main moves to it.
+
 ## v0.1.0 - 2026-12-29
 
 - `start`, `unpack`, `publish`, and `record`: the steps of a deploy that neon1's repositories had copies of, now in one place.

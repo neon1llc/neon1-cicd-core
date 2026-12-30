@@ -6,6 +6,7 @@
 # the same commit, files, and plan, or stops. Once the live check passes, the changelog's version is tagged and its notes published.
 #
 # Usage: release.sh version [tag being restored]   prints the version this commit releases, or stops
+#        release.sh next [tag being restored]      the same check on a commit main hasn't moved to yet
 #        release.sh files <path>...                prints a code for this commit and every file under those paths
 #        release.sh offer <code> <changes>         prints the approval and what it covers; <changes> counts AWS settings changed
 #        release.sh approved <approval>            stops unless it's a finished plan of this commit; sets run= and code=
@@ -25,7 +26,7 @@ summary() { cat >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; }
 tagged() {
   local found
   found=$(gh api "$repo/git/matching-refs/tags/$1" --jq ".[] | select(.ref == \"refs/tags/$1\") | .ref") || return 1
-  if [ -n "$found" ]; then gh api "$repo/commits/tags/$1" --jq .sha; fi
+  if [ -n "$found" ]; then gh api "$repo/commits/refs/tags/$1" --jq .sha; fi
 }
 
 # The one-way changes a commit's .github/cicd.json names, one to a line
@@ -159,6 +160,7 @@ sync() {
 command="${1:-}"; shift || true
 case "$command" in
   version) on_newest_main; version "$@" ;;
+  next) version "$@" ;;
   files | offer | approved | publish | sync) "$command" "$@" ;;
-  *) echo "Usage: release.sh version|files|offer|approved|publish|sync" >&2; exit 2 ;;
+  *) echo "Usage: release.sh version|next|files|offer|approved|publish|sync" >&2; exit 2 ;;
 esac
