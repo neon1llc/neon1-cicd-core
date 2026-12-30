@@ -2,6 +2,10 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
+## v0.3.0 - 2026-12-29
+
+- `docker` waits for Docker and opens it when it is closed. A Docker that a job opened used to be ended with that job, while other jobs were using it.
+
 ## v0.2.0 - 2026-12-29
 
 - `needed` says which checks a commit still needs. A check is skipped when nothing it reads has changed since it last passed.

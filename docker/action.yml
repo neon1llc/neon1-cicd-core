@@ -1,0 +1,11 @@
+# docker/action.yml - Waits for Docker, and opens it first on a Mac where it is closed. Use it before the first step that needs Docker.
+
+name: Wait for Docker
+description: Opens Docker Desktop when it is closed, so that it outlives the job, and waits until it answers
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HERE: ${{ github.action_path }}
+      run: '"$HERE/../lib/docker-up.sh"'

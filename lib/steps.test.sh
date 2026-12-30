@@ -79,6 +79,16 @@ touch stray; no "stray files are refused" "$here/dev-live.sh" x -- ship work; rm
 no "a deploy that can't be kept fails" AWS_DOWN=1 "$here/dev-live.sh" x -- ship work
 unset GITHUB_ACTIONS
 
+# Docker, closed until something opens it. open keeps the environment that it was given
+printf '#!/usr/bin/env bash\n[ -e "%s/opened" ]\n' "$work" > "$work/bin/docker"
+printf '#!/usr/bin/env bash\nenv > "%s/opened"; echo "$*" >> "%s/opened"\n' "$work" "$work" > "$work/bin/open"
+chmod +x "$work/bin/docker" "$work/bin/open"
+yes "a closed Docker is opened and waited for" RUNNER_TRACKING_ID=github_1 GITHUB_TOKEN=x DOCKER_PAUSE=0 "$here/docker-up.sh"
+grep -qx -- "-g -j -a Docker" "$work/opened" || fail "it opens hidden"
+! grep -qE "^(RUNNER_|GITHUB_)" "$work/opened" || fail "nothing ties it to the job"
+rm "$work/bin/open"; yes "one that answers is left alone" "$here/docker-up.sh"
+rm "$work/opened"; no "one that never answers fails the step" DOCKER_TRIES=2 DOCKER_PAUSE=0 "$here/docker-up.sh"
+
 # A small stand-in for this repository, and one that deploys with it
 mkdir -p "$work/core/lib" scripts .github/workflows
 printf '#!/usr/bin/env bash\necho "one: $*"\n' > "$work/core/lib/say.sh"; chmod +x "$work/core/lib/say.sh"
