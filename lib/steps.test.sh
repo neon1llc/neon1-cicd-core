@@ -8,7 +8,7 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL $1"; exit 1; }
 yes() { local what=$1; shift; env "$@" >"$work/said" 2>&1 || { cat "$work/said"; fail "$what"; }; echo "ok   $what"; }
 no() { local what=$1; shift; if env "$@" >"$work/said" 2>&1; then fail "$what"; fi; echo "ok   $what"; }
-git() { command git -c user.name=t -c user.email=t@example.com -c core.hooksPath=/dev/null "$@"; }
+git() { command git -c user.name=t -c user.email=16650553+pradeeptathineni@users.noreply.github.com -c core.hooksPath=/dev/null "$@"; }
 
 mkdir -p "$work/bin" "$work/repo"
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/calls"\ncase "$*" in *POST*) cat >> "%s/calls"; echo "{\\"id\\":1}" ;; esac\n' "$work" "$work" > "$work/bin/gh"
