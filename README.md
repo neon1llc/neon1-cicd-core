@@ -101,7 +101,8 @@ jobs:
 
   test:
     needs: needed
-    if: ${{ fromJSON(needs.needed.outputs.run).test }}
+    # Without an answer it runs: a job that is skipped would count as passed
+    if: ${{ !cancelled() && fromJSON(needs.needed.outputs.run || '{"test":true}').test }}
 ```
 
 `.github/checks.json` lists the files each check reads. The top of `lib/needed.mjs` describes it. A skipped check counts as passed for GitHub's merge rules. Any change under `.github` runs everything, and so does any doubt.
