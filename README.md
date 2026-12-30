@@ -37,6 +37,8 @@ These are composite actions, not reusable workflows. A step in a composite actio
    ```yaml
    jobs:
      ship:
+       # Required: one deploy of an environment at a time, and a started one is never cancelled halfway
+       concurrency: { group: "deploy-${{ github.ref }}", cancel-in-progress: false }
        outputs:
          applied: ${{ steps.apply.outputs.applied }}
        steps:
@@ -70,6 +72,8 @@ These are composite actions, not reusable workflows. A step in a composite actio
    { "with": ["orders"], "oneWay": [] }
    ```
 
+   A public repository's records are public too, with these names and lines in them. Keep both free of detail there.
+
 ## Go back to an earlier version
 
 ```sh
@@ -85,7 +89,13 @@ Some changes can't be undone by restoring files: moved data, a new key, a delete
 
 The answer is only as good as the live checks. It says that two versions ran side by side and passed, and a check that looks at little proves little.
 
-To go back on dev, commit the earlier version's files to `dev`, and it deploys like any other change. In production, restore all of them on `main`, except `.github`, and start the two runs with `rollback` set to that version's tag.
+To go back on dev, commit the earlier version's files to `dev`, and it deploys like any other change. In production, restore all of them on `main`, except `.github`, and start the two runs with `rollback` set to that version's tag. That stops when the version is from before a `oneWay` line. Its neighbors aren't checked there, because the workflow can't read other repositories, so ask `back prod` first.
+
+Anyone who can push a workflow to a repository can write a record in it. The answer is a help to the people who deploy, and no protection against one of them.
+
+## After a deploy was killed
+
+A deploy that GitHub cancels, or that runs out of time, is killed whole. It is recorded as failed, and the next one takes over its lock. Terraform's own lock on the state stays, and the next plan stops and prints its ID. Make sure that nothing is still applying, then run `terraform force-unlock <ID>` in that folder.
 
 ## Skip checks that can't have changed
 
@@ -108,7 +118,7 @@ jobs:
     if: ${{ !cancelled() && fromJSON(needs.needed.outputs.run || '{"test":true}').test }}
 ```
 
-`.github/checks.json` lists the files each check reads. The top of `lib/needed.mjs` describes it. A skipped check counts as passed for GitHub's merge rules. Any change under `.github` runs everything, and so does any doubt.
+`.github/checks.json` lists the files each check reads. The top of `lib/needed.mjs` describes it. Each name is the name of its job. A check that an earlier run skipped hasn't passed there, so an older run has to show its pass. A skipped check counts as passed for GitHub's merge rules. Any change under `.github` runs everything, and so does any doubt.
 
 Give each workflow of checks a `concurrency` group with its name and branch and `cancel-in-progress: true`, so a newer push replaces an older one's checks. Never set that on a job that deploys.
 

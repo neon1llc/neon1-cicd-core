@@ -42,6 +42,11 @@ git add .; git commit -qm three; git tag v1.1.0; echo newer > file; git commit -
 no "a restore holds that release's files" TAGS="v1.1.0 bbb" "$r" version v1.1.0
 echo built > file; mkdir -p .github; echo newer > .github/x; git add .; git commit -qm five
 yes "and may keep newer workflows" TAGS="v1.1.0 bbb" "$r" version v1.1.0
+echo '{ "with": [], "oneWay": ["orders moved"] }' > .github/cicd.json; git add .; git commit -qm six
+no "a restore from before a one-way change is refused" TAGS="v1.1.0 bbb" "$r" version v1.1.0
+git tag v1.2.0; git rm -q .github/cicd.json; git commit -qm seven
+no "also when main has lost its name since" TAGS="v1.1.0 bbb" "$r" version v1.1.0
+git tag -d v1.2.0 >/dev/null; git reset -q --hard HEAD~2
 git tag -d v1.1.0 >/dev/null
 no "a restore must match the changelog" TAGS="v1.0.0 bbb" "$r" version v1.0.0
 no "a restore needs a release" "$r" version v1.1.0
@@ -52,7 +57,7 @@ printf '## Unreleased\n\n- Waiting.\n\n## v1.1.0\n' > CHANGELOG.md; no "waiting 
 printf '## v1.1.0 (unreleased)\n' > CHANGELOG.md; no "so does a version not yet dated" "$r" version
 printf '# Changelog\n' > CHANGELOG.md; no "so does a changelog with no version" "$r" version
 
-one=$("$r" files file); [[ "$one" =~ ^[0-9a-f]{20}$ ]] || fail "the code is 20 characters"
+one=$("$r" files file); [[ "$one" =~ ^[0-9a-f]{32}$ ]] || fail "the code is 32 characters"
 [ "$one" = "$("$r" files file)" ] || fail "the same files give the same code"
 [ "$one" != "$(GITHUB_SHA=other "$r" files file)" ] || fail "another commit gives another code"
 echo changed > file; [ "$one" != "$("$r" files file)" ] || fail "changed files give another code"
@@ -85,6 +90,7 @@ grep -q "git/refs -f ref=refs/tags/v1.1.0 -f sha=tag-object" "$CALLS" || fail "t
 if ! grep -q "Released 2026-12-29" "$CALLS" || ! grep -q -- "- New" "$CALLS" || grep -q -- "- First" "$CALLS"; then fail "the notes are this version's"; fi
 : > "$CALLS"; yes "a restored release keeps its tag" TAGS="v1.1.0 bbb" "$r" publish
 if grep -q "git/refs" "$CALLS"; then fail "a tag was moved"; fi
+grep -q "commits/$GITHUB_SHA/comments" "$CALLS" && grep -q '"approval": "7-' "$CALLS" || fail "its record is kept on the commit"
 
 : > "$CALLS"; yes "a dev that already has main is left alone" "$r" sync deploy
 if grep -q "workflow run" "$CALLS"; then fail "nothing is deployed"; fi

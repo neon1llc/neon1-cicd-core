@@ -20,13 +20,21 @@ export AWS_REGION="${AWS_REGION:-us-east-1}"
 param="/neon1/dev-live/$name"
 
 lock="${TMPDIR:-/tmp}/dev-live-$name.lock"
-mkdir "$lock" 2>/dev/null || die "another $name dev deploy is running (if not, remove $lock)"
+# A deploy that was killed can't take its lock away. Its process is gone then, so the next one moves the lock aside
+if ! mkdir "$lock" 2>/dev/null; then
+  owner=$(cat "$lock/pid" 2>/dev/null || true)
+  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null && mv "$lock" "$lock.$$" 2>/dev/null; then rm -rf "$lock.$$"; fi
+  mkdir "$lock" 2>/dev/null || die "another $name dev deploy is running (if not, remove $lock)"
+fi
 trap 'rm -rf "$lock"' EXIT
+echo $$ > "$lock/pid"
 
 [ -n "${GITHUB_ACTIONS:-}" ] || git fetch -q origin
 [ -z "$(git status --porcelain --untracked-files=normal)" ] || die "files here aren't committed; commit and push first"
 head=$(git rev-parse HEAD)
 [ -n "$(git branch -r --contains "$head")" ] || die "${head:0:7} isn't pushed; push it first, so the next deploy can compare against it"
+
+keep_commit() { aws ssm put-parameter --name "$param" --type String --overwrite --value "$1" >/dev/null; }
 
 # What dev runs now. Before the first recorded deploy, the shared branch stands in for it
 if live=$(aws ssm get-parameter --name "$param" --query Parameter.Value --output text 2>"$lock/err"); then
@@ -49,24 +57,24 @@ if [ -n "$live" ] && ! git merge-base --is-ancestor "$live" "$head" 2>/dev/null;
   echo "dev-live: rolling back past $what"
 fi
 
-# A deploy that failed or was stopped after it began to apply is what dev runs too, so that commit is kept as well. apply-stack.mjs notes
-# the start, which is passed on to whoever called this
-notes="$lock/notes"; : > "$notes"; finished=
+# A deploy that failed or was stopped after it began to apply is what dev runs too, so its commit is kept as well. apply-stack.mjs notes
+# the start in GITHUB_OUTPUT. In GitHub that is the step's own file, so the note is there even when the whole deploy is killed. For the same
+# reason the commit is kept before anything starts, and the old one is put back when nothing was applied
+notes=${GITHUB_OUTPUT:-$lock/notes}; touch "$notes"; before=$(wc -l < "$notes"); finished=
+applied() { tail -n "+$((before + 1))" "$notes" | grep -q '^applied='; }
 keep() {
   local result=$?
   trap - EXIT; trap '' HUP INT TERM
   [ -n "$finished" ] || [ "$result" != 0 ] || result=1
-  if [ -n "${GITHUB_OUTPUT:-}" ]; then cat "$notes" >> "$GITHUB_OUTPUT"; fi
-  if [ "$result" = 0 ] || grep -q '^applied=' "$notes"; then
-    if aws ssm put-parameter --name "$param" --type String --overwrite --value "$head" >/dev/null; then
-      echo "dev-live: $name dev is on ${head:0:7}"
-    else
-      echo "dev-live: deployed ${head:0:7}, but couldn't record it in $param" >&2; result=1
-    fi
+  if [ "$result" = 0 ] || applied; then
+    echo "dev-live: $name dev is on ${head:0:7}"
+  elif [ -n "$live" ] && ! keep_commit "$live"; then
+    echo "dev-live: nothing was deployed, but $param still says ${head:0:7} and not $live" >&2
   fi
   rm -rf "$lock"
   exit "$result"
 }
+keep_commit "$head" || die "couldn't record ${head:0:7} in $param. Nothing was deployed"
 trap keep EXIT; trap 'exit 130' HUP INT TERM
 GITHUB_OUTPUT="$notes" "$@"
 finished=1

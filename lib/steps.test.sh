@@ -19,6 +19,7 @@ cd "$work/repo"; git init -q; echo '## v1.0.0' > CHANGELOG.md; mkdir .github; ec
 yes "dev starts" GITHUB_REF=refs/heads/dev GITHUB_EVENT_NAME=push "$here/start.sh"
 grep -qx "CICD_CORE=$here" "$work/env" || fail "later steps find these tools"
 [ ! -s "$work/calls" ] || fail "dev asks GitHub nothing"
+no "nothing but a push or a person deploys dev" GITHUB_REF=refs/heads/dev GITHUB_EVENT_NAME=pull_request "$here/start.sh"
 no "an approval on dev is refused" GITHUB_REF=refs/heads/dev GITHUB_EVENT_NAME=workflow_dispatch APPROVE=1-aaaaaaaaaaaaaaaaaaaa "$here/start.sh"
 no "so is another branch" GITHUB_REF=refs/heads/other GITHUB_EVENT_NAME=workflow_dispatch "$here/start.sh"
 no "and a push to main" GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push "$here/start.sh"
@@ -75,6 +76,16 @@ no "a deploy that stops early fails" "$here/dev-live.sh" x -- ship stop
 [ "$(cat "$work/marker")" = "$old" ] || fail "and dev still runs the old commit"
 no "one that fails after applying fails" "$here/dev-live.sh" x -- ship fail
 [ "$(cat "$work/marker")" = "$(git rev-parse HEAD)" ] || fail "but its commit is what dev runs"
+# GitHub ends a cancelled job by killing all of it, so nothing here can tidy up
+was=$(cat "$work/marker"); git commit -q --allow-empty -m killed; git update-ref refs/remotes/origin/dev HEAD; : > "$work/output"
+set -m; "$here/dev-live.sh" x -- ship wait >/dev/null 2>&1 & deploy=$!; set +m; sleep 1; kill -KILL -- "-$deploy"; wait "$deploy" 2>/dev/null || true
+grep -q '^applied=' "$work/output" || fail "a killed deploy leaves its start"
+[ "$(cat "$work/marker")" = "$(git rev-parse HEAD)" ] || fail "and its commit is what dev may run"
+yes "the next deploy takes over a killed one's lock" "$here/dev-live.sh" x -- ship work
+mkdir "$work/dev-live-x.lock"; echo $$ > "$work/dev-live-x.lock/pid"
+no "but never a running one's" "$here/dev-live.sh" x -- ship work
+rm -r "$work/dev-live-x.lock"
+[ "$was" != "$(cat "$work/marker")" ] || fail "dev moved on"
 touch stray; no "stray files are refused" "$here/dev-live.sh" x -- ship work; rm stray
 no "a deploy that can't be kept fails" AWS_DOWN=1 "$here/dev-live.sh" x -- ship work
 unset GITHUB_ACTIONS

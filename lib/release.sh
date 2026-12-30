@@ -10,7 +10,8 @@
 #        release.sh offer <code> <changes>         prints the approval and what it covers; <changes> counts AWS settings changed
 #        release.sh approved <approval>            stops unless it's a finished plan of this commit; sets run= and code=
 #        release.sh publish                        tags the version and publishes its notes with a record of the release. Needs
-#                                                          APPROVAL, and LIVE_CHECK=passed
+#                                                          APPROVAL, and LIVE_CHECK=passed. A restored version keeps its tag, and the
+#                                                          record goes on the commit
 #        release.sh sync [deploy]                  merges main into dev; with deploy, starts dev's own deploy when that changed its files
 # Needs GH_TOKEN and GitHub Actions' own variables. Run from the repository being released.
 set -euo pipefail
@@ -27,6 +28,11 @@ tagged() {
   if [ -n "$found" ]; then gh api "$repo/commits/tags/$1" --jq .sha; fi
 }
 
+# The one-way changes a commit's .github/cicd.json names, one to a line
+one_way() {
+  if git cat-file -e "$1:.github/cicd.json" 2>/dev/null; then git show "$1:.github/cicd.json" | jq -r '.oneWay[]?'; fi
+}
+
 on_newest_main() {
   local head
   head=$(gh api "$repo/commits/main" --jq .sha) || stop "Could not read main"
@@ -35,7 +41,7 @@ on_newest_main() {
 
 # The changelog's newest version. Entries still under Unreleased belong to no version, so they stop a release
 version() {
-  local waiting top at
+  local waiting top at had now ref line
   waiting=$(awk '/^## /{on = tolower($2) == "unreleased"; next} on && NF' CHANGELOG.md)
   if [ -n "$waiting" ]; then stop "CHANGELOG.md has entries under Unreleased. Give them a version"; fi
   top=$(grep -E '^## v[0-9]' CHANGELOG.md | head -1 || true)
@@ -47,6 +53,14 @@ version() {
     if [ "$1" != "$top" ] || [ -z "$at" ]; then stop "The changelog says $top, not a restored $1"; fi
     # Its files, exactly: a change slipped in would ship under a version that never held it. Workflows may be newer
     git diff --quiet "refs/tags/$1" HEAD -- . ':(exclude).github' || stop "These files aren't $1's. Restore all of them, or give the change its own version"
+    # What those files can't undo: a one-way change that a release made since, or that main names, and the restored one doesn't know
+    had=$(one_way "refs/tags/$1") || stop "Could not read $1's .github/cicd.json"
+    for ref in HEAD $(git tag --list 'v[0-9]*'); do
+      now=$(one_way "$ref") || stop "Could not read .github/cicd.json at $ref"
+      while IFS= read -r line; do
+        if [ -n "$line" ] && ! grep -qxF -- "$line" <<<"$had"; then stop "$1 is from before a change that can't be undone: $line. Fix forward"; fi
+      done <<<"$now"
+    done
   elif [ -n "$at" ] && [ "$at" != "$sha" ]; then
     stop "$top is already released from another commit. Give this one a new version"
   fi
@@ -54,7 +68,7 @@ version() {
 }
 
 files() {
-  { echo "$sha"; find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; } | sha256sum | cut -c1-20
+  { echo "$sha"; find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; } | sha256sum | cut -c1-32
 }
 
 offer() {
@@ -64,7 +78,7 @@ offer() {
     echo "### Nothing has changed yet"
     echo
     if [ -n "$last" ]; then
-      echo "Commits since $last:"; echo; echo '````'; git log --no-merges --format='%h %s' "$last..HEAD" | head -100; echo '````'; echo
+      echo "Commits since $last:"; echo; echo '````'; git log --no-merges --format='%h %s' "$last..HEAD" | head -100 | tr -d '`'; echo '````'; echo
     fi
     echo "To ship exactly this, run the workflow again on main with this approval:"; echo; echo "\`$approval\`"
   } | summary
@@ -74,7 +88,7 @@ offer() {
 
 approved() {
   local run code was
-  [[ "${1:-}" =~ ^([0-9]+)-([0-9a-f]{20})$ ]] || stop "That isn't an approval. Run this without one first, and paste what it prints"
+  [[ "${1:-}" =~ ^([0-9]+)-([0-9a-f]{32})$ ]] || stop "That isn't an approval. Run this without one first, and paste what it prints"
   run=${BASH_REMATCH[1]} code=${BASH_REMATCH[2]}
   on_newest_main
   was=$(gh api "$repo/actions/runs/$run" --jq '[(.path | split("@")[0]), .event, .head_branch, .head_sha, .conclusion] | join(" ")') || stop "Could not read run $run"
@@ -86,14 +100,14 @@ approved() {
 release_record() {
   local run code
   run=${APPROVAL%-*} code=${APPROVAL#*-}
-  jq -n --arg version "$1" --arg commit "$sha" --arg files "${code:0:10}" --arg plan "${code:10}" --arg approval "$APPROVAL" \
+  jq -n --arg version "$1" --arg commit "$sha" --arg files "${code:0:16}" --arg plan "${code:16}" --arg approval "$APPROVAL" \
     --arg runs "https://github.com/$GITHUB_REPOSITORY/actions/runs" --arg planned "$run" --arg applied "${GITHUB_RUN_ID:?}" --arg by "${GITHUB_ACTOR:?}" --arg check "$LIVE_CHECK" \
     '{version: $version, commit: $commit, filesCode: $files, planCode: $plan, approval: $approval, planRun: "\($runs)/\($planned)", applyRun: "\($runs)/\($applied)", approvedBy: $by, liveCheck: $check, at: (now | todate)}'
 }
 
 publish() {
   local version at tag notes
-  [[ "${APPROVAL:-}" =~ ^[0-9]+-[0-9a-f]{20}$ ]] || stop "A release needs the approval it shipped with"
+  [[ "${APPROVAL:-}" =~ ^[0-9]+-[0-9a-f]{32}$ ]] || stop "A release needs the approval it shipped with"
   [ "${LIVE_CHECK:-}" = passed ] || stop "The live check has no pass, so nothing is tagged"
   version=$(grep -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | head -1 | cut -c4-)
   at=$(tagged "$version") || stop "Could not read the tags"
@@ -102,6 +116,13 @@ publish() {
       -f 'tagger[name]=github-actions[bot]' -f 'tagger[email]=41898282+github-actions[bot]@users.noreply.github.com' --jq .sha)
     gh api "$repo/git/refs" -f ref="refs/tags/$version" -f sha="$tag" >/dev/null
     echo "Tagged $version" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  fi
+  # A restored release has its notes, and they may be closed to changes, so this deploy's record goes on its commit
+  if [ -n "$at" ] && [ "$at" != "$sha" ]; then
+    gh api "$repo/commits/$sha/comments" -f body="$version is live again. This deploy's record:
+
+$(release_record "$version" | sed 's/^/    /')" >/dev/null || echo "::warning::The record of this deploy could not be kept"
+    return
   fi
   if gh release view "$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$version already has its notes"; return; fi
   # The notes are the changelog entry. It's live and tagged by now, so a failure here only warns

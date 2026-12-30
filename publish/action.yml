@@ -20,9 +20,8 @@ runs:
         APPROVAL: ${{ inputs.approval }}
         LIVE_CHECK: ${{ inputs.live-check }}
       run: '"$HERE/../lib/release.sh" publish'
-    # Production is live by now, so a conflict with dev is reported and nothing else
+    # Production is live and tagged by now. A conflict with dev still fails the run, because the next release would start without what main has
     - shell: bash
-      continue-on-error: true
       env:
         HERE: ${{ github.action_path }}
         GH_TOKEN: ${{ github.token }}
