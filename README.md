@@ -59,6 +59,8 @@ These are composite actions, not reusable workflows. A step in a composite actio
            with: { result: "${{ needs.ship.result }}", applied: "${{ needs.ship.outputs.applied }}" }
    ```
 
+   Every job that calls `start` needs `fetch-depth: 0`, because going back in production compares files with the release's tag.
+
 2. Copy `launcher/cicd` to `scripts/cicd`.
 3. List in `infra/deploy.json` what a deploy may change. The top of `lib/apply-stack.mjs` describes the file.
 4. Add `.github/cicd.json` with every neighbor, meaning each repository this one calls or is called by. Both sides name each other:

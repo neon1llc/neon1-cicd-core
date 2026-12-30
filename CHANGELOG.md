@@ -2,7 +2,7 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
-## Unreleased
+## v0.2.0 - 2026-12-29
 
 - `needed` says which checks a commit still needs. A check is skipped when nothing it reads has changed since it last passed.
 
