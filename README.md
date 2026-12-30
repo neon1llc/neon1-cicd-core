@@ -19,6 +19,7 @@ It's built for neon1's setup: GitHub Actions, Terraform, and AWS.
 | `publish/` | Tags what is live, publishes its notes and record, and merges `main` into `dev` |
 | `unpack/` | Puts files that an earlier job built into the checkout, after checking them |
 | `record/` | Records what a deploy put live |
+| `needed/` | Says which checks to skip, because nothing they read has changed since they last passed |
 | `lib/apply-stack.mjs` | Plans and applies a Terraform stack, and refuses what a deploy may not change |
 | `lib/dev-live.sh` | Refuses a dev deploy that would undo what dev is running |
 | `lib/by-hand.sh` | Records a deploy that a person started |
@@ -82,6 +83,30 @@ Some changes can't be undone by restoring files: moved data, a new key, a delete
 The answer is only as good as the live checks. It says that two versions ran side by side and passed, and a check that looks at little proves little.
 
 To go back on dev, commit the earlier version's files to `dev`, and it deploys like any other change. In production, restore all of them on `main`, except `.github`, and start the two runs with `rollback` set to that version's tag.
+
+## Skip checks that can't have changed
+
+A first job on a small machine asks which checks the commit still needs, and each check waits for its answer.
+
+```yaml
+jobs:
+  needed:
+    permissions: { contents: read, actions: read }
+    outputs: { run: "${{ steps.needed.outputs.run }}" }
+    steps:
+      - uses: actions/checkout@<commit>
+      - id: needed
+        uses: neon1llc/neon1-cicd-core/needed@<commit>
+        with: { workflow: ci.yml }
+
+  test:
+    needs: needed
+    if: ${{ fromJSON(needs.needed.outputs.run).test }}
+```
+
+`.github/checks.json` lists the files each check reads. The top of `lib/needed.mjs` describes it. A skipped check counts as passed for GitHub's merge rules. Any change under `.github` runs everything, and so does any doubt.
+
+Give each workflow of checks a `concurrency` group with its name and branch and `cancel-in-progress: true`, so a newer push replaces an older one's checks. Never set that on a job that deploys.
 
 ## Test
 

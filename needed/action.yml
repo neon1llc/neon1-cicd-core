@@ -1,0 +1,22 @@
+# needed/action.yml - Says which checks a commit still needs. Use it in a first job on a small machine, after a checkout. It needs actions: read.
+
+name: Find the checks a commit needs
+description: Skips a check when nothing it reads has changed since it last passed
+inputs:
+  workflow:
+    description: The file name of the calling workflow, as written in .github/checks.json
+    required: true
+outputs:
+  run:
+    description: For each check, true or false, as JSON
+    value: ${{ steps.needed.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: needed
+      shell: bash
+      env:
+        HERE: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        WORKFLOW: ${{ inputs.workflow }}
+      run: '"$HERE/../lib/needed.mjs" "$WORKFLOW"'
