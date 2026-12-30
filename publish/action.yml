@@ -1,0 +1,29 @@
+# publish/action.yml - The last step of a production release: the tag, its notes with a record of the release, and main merged into dev.
+# Use it in a job of its own that holds no cloud role. It needs contents: write, and actions: write to start dev's deploy.
+
+name: Publish a release
+description: Tags what is live, publishes its notes and record, and merges main into dev
+inputs:
+  approval:
+    description: The approval the release shipped with
+    required: true
+  live-check:
+    description: passed, once the live check has. Anything else publishes nothing
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HERE: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        APPROVAL: ${{ inputs.approval }}
+        LIVE_CHECK: ${{ inputs.live-check }}
+      run: '"$HERE/../lib/release.sh" publish'
+    # Production is live by now, so a conflict with dev is reported and nothing else
+    - shell: bash
+      continue-on-error: true
+      env:
+        HERE: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+      run: '"$HERE/../lib/release.sh" sync deploy'

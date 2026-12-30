@@ -1,0 +1,94 @@
+# neon1-cicd-core
+
+The deploy and release steps that neon1's repositories share. Each repository keeps its own workflow and its own settings, and calls these steps at a commit it chooses. A fix is made here once, and each repository takes it with an update it can test on dev first.
+
+It's built for neon1's setup: GitHub Actions, Terraform, and AWS.
+
+## How a deploy works
+
+- A push to `dev` deploys dev.
+- A push to `main` deploys nothing. Production takes two runs started by hand on `main`. The first makes a plan, changes nothing, and prints an approval. The second takes that approval and ships the same commit, files, and plan, or stops.
+- After the live check passes, the version is tagged, and its notes are published with a small record of the release.
+- Every deploy records what went live and whether its live check passed.
+
+## What's here
+
+| Part | What it does |
+|---|---|
+| `start/` | The first step of a deploy: checks the branch, then the version being planned or the approval being applied |
+| `publish/` | Tags what is live, publishes its notes and record, and merges `main` into `dev` |
+| `unpack/` | Puts files that an earlier job built into the checkout, after checking them |
+| `record/` | Records what a deploy put live |
+| `lib/apply-stack.mjs` | Plans and applies a Terraform stack, and refuses what a deploy may not change |
+| `lib/dev-live.sh` | Refuses a dev deploy that would undo what dev is running |
+| `lib/by-hand.sh` | Records a deploy that a person started |
+| `lib/release.sh` | Versions, approvals, tags, and release notes |
+| `lib/together.mjs` | Names a version that is safe to go back to |
+| `launcher/cicd` | Runs these tools by hand, at the version the workflow uses |
+
+These are composite actions, not reusable workflows. A step in a composite action runs inside the calling repository's own job, so the cloud role can go on trusting only that repository's `deploy.yml` on one branch.
+
+## Use it in a repository
+
+1. Call the steps from `.github/workflows/deploy.yml`, each at the full commit of a release. Put `record` and `publish` in jobs of their own that hold no cloud role.
+
+   ```yaml
+   jobs:
+     ship:
+       outputs:
+         applied: ${{ steps.apply.outputs.applied }}
+       steps:
+         - uses: actions/checkout@<commit>
+           with: { fetch-depth: 0, persist-credentials: false }
+         - id: start
+           uses: neon1llc/neon1-cicd-core/start@<commit>
+           with: { approve: "${{ inputs.approve }}" }
+         # Sign in to the cloud, then:
+         - id: apply
+           run: scripts/cicd apply-stack.mjs dev --yes
+
+     record:
+       needs: ship
+       # A deploy that was cancelled halfway is recorded too
+       if: ${{ always() }}
+       permissions: { contents: read, deployments: write }
+       steps:
+         - uses: actions/checkout@<commit>
+         - uses: neon1llc/neon1-cicd-core/record@<commit>
+           with: { result: "${{ needs.ship.result }}", applied: "${{ needs.ship.outputs.applied }}" }
+   ```
+
+2. Copy `launcher/cicd` to `scripts/cicd`.
+3. List in `infra/deploy.json` what a deploy may change. The top of `lib/apply-stack.mjs` describes the file.
+4. Add `.github/cicd.json` with every neighbor, meaning each repository this one calls or is called by. Both sides name each other:
+
+   ```json
+   { "with": ["orders"], "oneWay": [] }
+   ```
+
+## Go back to an earlier version
+
+```sh
+scripts/cicd together.mjs show dev
+scripts/cicd together.mjs back dev
+```
+
+`back` reads the records of this repository and its neighbors. It names the newest earlier version that ran beside each neighbor's current version while one of them was checked, when both had passed. If there's no such version, it names the newest combination that passed together and what else has to go back. If there's none of those either, it says to fix forward.
+
+It never offers a version whose check failed, or one that was already gone back from. It counts nothing as seen together while either part was still being deployed, or when a neighbor's own last deploy failed. A deploy that is still running has no record yet, so wait for it before you ask.
+
+Some changes can't be undone by restoring files: moved data, a new key, a deleted resource. Add a line to `oneWay` in the same commit as such a change, and never remove it. Versions without that line are then ruled out. `back` also lists the infrastructure files that differ, and `apply-stack.mjs` still stops at any deletion.
+
+The answer is only as good as the live checks. It says that two versions ran side by side and passed, and a check that looks at little proves little.
+
+To go back on dev, commit the earlier version's files to `dev`, and it deploys like any other change. In production, restore all of them on `main`, except `.github`, and start the two runs with `rollback` set to that version's tag.
+
+## Test
+
+```sh
+make test
+```
+
+## License
+
+The code is under the [Functional Source License](LICENSE-CODE), and each release becomes Apache 2.0 two years after it's published. The writing is under [CC BY-ND 4.0](LICENSE). neon1's name and marks are covered in [TRADEMARK.md](TRADEMARK.md).

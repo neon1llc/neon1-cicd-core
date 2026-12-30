@@ -1,0 +1,12 @@
+# .github/dependabot.yml - One pull request a month for newer versions of the actions used here. Security updates arrive on their own.
+
+version: 2
+updates:
+  # A new version waits a week, long enough for a bad release to be pulled
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    groups:
+      actions: { patterns: ["*"] }

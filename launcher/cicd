@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+
+# scripts/cicd - Runs a tool of neon1-cicd-core at the exact commit that .github/workflows/deploy.yml names, so a deploy by hand and one
+# from GitHub use the same code. Copied from launcher/cicd there.
+# Usage: scripts/cicd <tool> [arguments], such as scripts/cicd together.mjs back dev
+set -euo pipefail
+
+stop() { echo "cicd: $1" >&2; exit 1; }
+tool=${1:-}; shift || true
+[[ "$tool" =~ ^[a-z-]+\.(sh|mjs)$ ]] || stop "name a tool, such as together.mjs"
+if [ -z "${CICD_CORE:-}" ]; then
+  pins=$(grep -oE 'neon1llc/neon1-cicd-core[^[:space:]]*@[^[:space:]]+' "$(dirname "$0")/../.github/workflows/deploy.yml" | sed 's/.*@//' | sort -u || true)
+  [[ "$pins" =~ ^[0-9a-f]{40}$ ]] || stop "deploy.yml has to name one commit of neon1-cicd-core"
+  home="${XDG_CACHE_HOME:-$HOME/.cache}/neon1-cicd-core/$pins"
+  if [ ! -d "$home" ]; then
+    mkdir -p "${home%/*}"
+    new=$(mktemp -d "${home%/*}/new.XXXXXX"); trap 'rm -rf "$new"' EXIT
+    git clone -q --no-checkout "${CICD_CORE_FROM:-https://github.com/neon1llc/neon1-cicd-core}" "$new"
+    git -C "$new" checkout -q --detach "$pins"
+    mv "$new" "$home"; trap - EXIT
+  fi
+  # A copy that was edited, or is at another commit, isn't what the workflow runs
+  if [ "$(git -C "$home" rev-parse HEAD)" != "$pins" ] || [ -n "$(git -C "$home" status --porcelain)" ]; then stop "$home was changed. Delete it and run this again"; fi
+  export CICD_CORE="$home/lib"
+fi
+[ -x "$CICD_CORE/$tool" ] || stop "there is no $tool at that version"
+exec "$CICD_CORE/$tool" "$@"

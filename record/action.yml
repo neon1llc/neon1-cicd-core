@@ -1,0 +1,22 @@
+# record/action.yml - Records what a deploy put live, and whether its live check passed, as a deployment on GitHub.
+# Use it in a job of its own that holds no cloud role and always runs after the deploy. It needs deployments: write.
+
+name: Record a deploy
+description: Records what went live, for the check that names a safe version to go back to
+inputs:
+  result:
+    description: The deploy job's result
+    required: true
+  applied:
+    description: When the deploy began to apply. apply-stack.mjs sets it as the step output "applied". Empty when it never did
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HERE: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        RESULT: ${{ inputs.result }}
+        APPLIED: ${{ inputs.applied }}
+      run: '"$HERE/../lib/record.sh" "$RESULT" "$APPLIED"'

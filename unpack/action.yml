@@ -1,0 +1,22 @@
+# unpack/action.yml - Puts the files that an earlier job built into the checkout. Use it before the step that signs in to the cloud.
+
+name: Unpack a build
+description: Checks an archive of built files and puts its folders into the checkout
+inputs:
+  archive:
+    description: The path of the tar file
+    required: true
+  folders:
+    description: The only folders it may hold, separated by spaces
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HERE: ${{ github.action_path }}
+        ARCHIVE: ${{ inputs.archive }}
+        FOLDERS: ${{ inputs.folders }}
+      run: |
+        read -ra folders <<< "$FOLDERS"
+        "$HERE/../lib/unpack.sh" "$ARCHIVE" "${folders[@]}"
