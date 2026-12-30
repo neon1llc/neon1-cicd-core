@@ -10,7 +10,7 @@ repo="repos/${GITHUB_REPOSITORY:?}"
 read -ra keep <<< "${1:?}"
 
 while read -r id commit branch path; do
-  [ -n "$id" ] || continue
+  [[ "$path" == .github/workflows/* ]] || continue
   file=${path%%@*}; file=${file##*/}
   case "$branch" in dev | main | release/* | v[0-9]*) continue ;; esac
   case " ${keep[*]} " in *" $file "*) continue ;; esac
@@ -19,4 +19,4 @@ while read -r id commit branch path; do
   # A run that has a finished or running job is under way, whatever its own status says
   [ "$(gh api "$repo/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.status != "queued" and .status != "waiting" and .conclusion != "skipped")] | length')" = 0 ] || continue
   if gh api -X POST "$repo/actions/runs/$id/cancel" >/dev/null; then echo "Cancelled $file of $branch at ${commit:0:7}: run $id"; fi
-done < <(gh api "$repo/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[] | [.id, .head_sha, .head_branch, .path] | join(" ")')
+done < <(gh api "$repo/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[] | select(.head_branch and .path) | [.id, .head_sha, .head_branch, .path] | join(" ")')
