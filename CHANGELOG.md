@@ -2,6 +2,10 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
+## Unreleased
+
+- The license files are exact copies of the license texts. What covers what is in NOTICE, and the trademark and security pages are the ones that all of neon1's repositories share.
+
 ## v0.3.0 - 2026-12-29
 
 - `docker` waits for Docker and opens it when it is closed. A Docker that a job opened used to be ended with that job, while other jobs were using it.

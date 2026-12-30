@@ -120,4 +120,4 @@ make test
 
 ## License
 
-The code is under the [Functional Source License](LICENSE-CODE), and each release becomes Apache 2.0 two years after it's published. The writing is under [CC BY-ND 4.0](LICENSE). neon1's name and marks are covered in [TRADEMARK.md](TRADEMARK.md).
+The code is under the [Functional Source License](LICENSE-CODE), and each release becomes Apache 2.0 two years after it's published. The writing is under [CC BY-ND 4.0](LICENSE). neon1's name and marks are covered in [TRADEMARK.md](https://github.com/neon1llc/.github/blob/main/TRADEMARK.md).
