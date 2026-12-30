@@ -20,6 +20,7 @@ It's built for neon1's setup: GitHub Actions, Terraform, and AWS.
 | `unpack/` | Puts files that an earlier job built into the checkout, after checking them |
 | `record/` | Records what a deploy put live |
 | `needed/` | Says which checks to skip, because nothing they read has changed since they last passed |
+| `clear/` | Cancels the waiting checks of branches that are already merged |
 | `docker/` | Waits for Docker, and opens Docker Desktop on a Mac where it is closed, in a way that outlives the job |
 | `lib/apply-stack.mjs` | Plans and applies a Terraform stack, and refuses what a deploy may not change |
 | `lib/dev-live.sh` | Refuses a dev deploy that would undo what dev is running |

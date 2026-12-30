@@ -1,0 +1,20 @@
+# clear/action.yml - Cancels the waiting checks of branches that are already merged. Use it in dev's deploy, on a machine that checks also wait
+# for. It needs actions: write.
+
+name: Clear leftover checks
+description: Cancels waiting check runs whose commit is already in this one, so that they don't hold up what comes next
+inputs:
+  keep:
+    description: The workflows never to cancel, by file name, separated by spaces
+    default: deploy.yml
+runs:
+  using: composite
+  steps:
+    # A queue that stays full is no reason to stop a deploy
+    - shell: bash
+      continue-on-error: true
+      env:
+        HERE: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        KEEP: ${{ inputs.keep }}
+      run: '"$HERE/../lib/clear.sh" "$KEEP"'

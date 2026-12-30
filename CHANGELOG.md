@@ -2,6 +2,10 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
+## Unreleased
+
+- `clear` cancels the waiting checks of branches that are already merged, so they don't hold up a deploy.
+
 ## v0.1.0 - 2026-12-29
 
 - `start`, `unpack`, `publish`, and `record`: the steps of a deploy that neon1's repositories had copies of, now in one place.
