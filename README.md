@@ -152,7 +152,7 @@ jobs:
     if: ${{ !cancelled() && needs.build.result == 'success' && !contains(fromJSON(needs.build.outputs.passed || '[]'), 'pages') }}
 ```
 
-A matrix counts only when every one of its jobs passed. A pull request's run never counts, and neither does a run whose commit holds other files. Whatever the build takes from outside the repository is in the key, because the built files are. A check that reads something else, such as a live site, gets no such `if`. The job that ships must accept a skipped check as it accepts a passed one.
+A matrix counts only when every one of its jobs passed. A pull request's run never counts, and neither does a run whose commit holds other files. Whatever the build takes from outside the repository is in the key, because the built files are. A check whose result also depends on something else gets it into the key with `with`, such as the commit a comparison starts from. One that reads a live site gets no such `if`. The job that ships must accept a skipped check as it accepts a passed one.
 
 ## Release several repositories as one
 
