@@ -82,6 +82,16 @@ set -m; "$here/dev-live.sh" x -- ship wait >/dev/null 2>&1 & deploy=$!; set +m; 
 grep -q '^applied=' "$work/output" || fail "a killed deploy leaves its start"
 [ "$(cat "$work/marker")" = "$(git rev-parse HEAD)" ] || fail "and its commit is what dev may run"
 yes "the next deploy takes over a killed one's lock" "$here/dev-live.sh" x -- ship work
+# Several that find a dead lock at the same moment
+printf '#!/usr/bin/env bash\necho in >> "%s/ran"; sleep 1\n' "$work" > "$work/bin/once"; chmod +x "$work/bin/once"
+true & gone=$!; wait "$gone"
+for _ in 1 2 3 4 5; do
+  : > "$work/ran"; mkdir "$work/dev-live-x.lock"; echo "$gone" > "$work/dev-live-x.lock/pid"
+  for _ in 1 2 3 4; do "$here/dev-live.sh" x -- once >/dev/null 2>&1 & done
+  wait
+  [ "$(wc -l < "$work/ran")" -eq 1 ] || fail "only one of several takes over a dead lock"
+done
+echo "ok   only one of several takes over a dead lock"
 mkdir "$work/dev-live-x.lock"; echo $$ > "$work/dev-live-x.lock/pid"
 no "but never a running one's" "$here/dev-live.sh" x -- ship work
 rm -r "$work/dev-live-x.lock"

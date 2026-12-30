@@ -36,10 +36,11 @@ These are composite actions, not reusable workflows. A step in a composite actio
 1. Call the steps from `.github/workflows/deploy.yml`, each at the full commit of a release. Put `record` and `publish` in jobs of their own that hold no cloud role.
 
    ```yaml
+   # Required: one deploy of an environment at a time, its record included, and a started one is never cancelled halfway
+   concurrency: { group: "deploy-${{ github.ref }}", cancel-in-progress: false }
+
    jobs:
      ship:
-       # Required: one deploy of an environment at a time, and a started one is never cancelled halfway
-       concurrency: { group: "deploy-${{ github.ref }}", cancel-in-progress: false }
        outputs:
          applied: ${{ steps.apply.outputs.applied }}
        steps:

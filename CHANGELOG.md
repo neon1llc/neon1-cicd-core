@@ -2,16 +2,13 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
-## Unreleased
-
-- `clear` cancels the waiting checks of branches that are already merged, so they don't hold up a deploy.
-
 ## v0.1.0 - 2026-12-29
 
 - `start`, `unpack`, `publish`, and `record`: the steps of a deploy that neon1's repositories had copies of, now in one place.
 - `lib/together.mjs` names the newest earlier version that is known to work with what runs now, or says what else has to go back.
 - `needed` says which checks a commit still needs. A check is skipped when nothing it reads has changed since it last passed.
 - `docker` waits for Docker and opens it when it is closed, in a way that outlives the job.
+- `clear` cancels the waiting checks of branches that are already merged, so they don't hold up a deploy.
 - Each release carries a record: its version, commit, approval, both runs, who approved it, and the live check's result. A release without a passed live check isn't tagged. When an earlier release is put back, the record goes on the commit.
 - Going back in production stops when the earlier version is from before a change that can't be undone.
 - A plan is refused when it would do something that its list of changes doesn't show, such as run a command or call an address.

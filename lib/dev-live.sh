@@ -20,11 +20,15 @@ export AWS_REGION="${AWS_REGION:-us-east-1}"
 param="/neon1/dev-live/$name"
 
 lock="${TMPDIR:-/tmp}/dev-live-$name.lock"
-# A deploy that was killed can't take its lock away. Its process is gone then, so the next one moves the lock aside
+# A deploy that was killed can't take its lock away. Its process is gone then, so the next one removes it. Only one at a time
+# may, or a second would remove the lock that the first has just made
 if ! mkdir "$lock" 2>/dev/null; then
-  owner=$(cat "$lock/pid" 2>/dev/null || true)
-  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null && mv "$lock" "$lock.$$" 2>/dev/null; then rm -rf "$lock.$$"; fi
-  mkdir "$lock" 2>/dev/null || die "another $name dev deploy is running (if not, remove $lock)"
+  if mkdir "$lock.take" 2>/dev/null; then
+    owner=$(cat "$lock/pid" 2>/dev/null || true)
+    if [ -n "$owner" ] && ! ps -p "$owner" >/dev/null; then rm -rf "$lock"; fi
+    rmdir "$lock.take"
+  fi
+  mkdir "$lock" 2>/dev/null || die "another $name dev deploy is running (if not, remove $lock and $lock.take)"
 fi
 trap 'rm -rf "$lock"' EXIT
 echo $$ > "$lock/pid"
