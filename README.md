@@ -20,6 +20,7 @@ It's built for neon1's setup: GitHub Actions, Terraform, and AWS.
 | `unpack/` | Puts files that an earlier job built into the checkout, after checking them |
 | `record/` | Records what a deploy put live |
 | `needed/` | Says which checks to skip, because nothing they read has changed since they last passed |
+| `passed/` | Says which checks to skip, because they passed on this same commit and build |
 | `clear/` | Cancels the waiting checks of branches that are already merged |
 | `docker/` | Waits for Docker, and opens Docker Desktop on a Mac where it is closed, in a way that outlives the job |
 | `lib/apply-stack.mjs` | Plans and applies a Terraform stack, and refuses what a deploy may not change |
@@ -27,6 +28,7 @@ It's built for neon1's setup: GitHub Actions, Terraform, and AWS.
 | `lib/by-hand.sh` | Records a deploy that a person started |
 | `lib/release.sh` | Versions, approvals, tags, and release notes |
 | `lib/together.mjs` | Names a version that is safe to go back to |
+| `lib/release-all.mjs` | Releases several repositories as one: every plan at once, then each part as soon as what it waits for is live |
 | `launcher/cicd` | Runs these tools by hand, at the version the workflow uses |
 
 These are composite actions, not reusable workflows. A step in a composite action runs inside the calling repository's own job, so the cloud role can go on trusting only that repository's `deploy.yml` on one branch.
@@ -125,6 +127,54 @@ jobs:
 `.github/checks.json` lists the files each check reads. The top of `lib/needed.mjs` describes it. Each name is the name of its job. A check that an earlier run skipped hasn't passed there, so an older run has to show its pass. A skipped check counts as passed for GitHub's merge rules. Any change under `.github` runs everything, and so does any doubt.
 
 Give each workflow of checks a `concurrency` group with its name and branch and `cancel-in-progress: true`, so a newer push replaces an older one's checks. Never set that on a job that deploys.
+
+## Don't repeat the checks a release already passed
+
+A release's commit is usually checked twice: on its release branch, and again when its plan runs on `main`. `passed` skips the second time. The job that builds marks the run with a key of the commit's files and the built files, and asks which checks an earlier run with the same key passed.
+
+```yaml
+jobs:
+  build:
+    permissions: { contents: read, actions: read }
+    outputs: { passed: "${{ steps.passed.outputs.passed }}" }
+    steps:
+      # ...build into dist/, then:
+      - id: passed
+        uses: neon1llc/neon1-cicd-core/passed@<commit>
+        with: { built: dist }
+      - run: date > "$RUNNER_TEMP/tested"
+      - uses: actions/upload-artifact@<commit>
+        with: { name: "tested-${{ steps.passed.outputs.key }}", path: "${{ runner.temp }}/tested", overwrite: true }
+
+  pages:
+    needs: build
+    # Without an answer it runs
+    if: ${{ !cancelled() && needs.build.result == 'success' && !contains(fromJSON(needs.build.outputs.passed || '[]'), 'pages') }}
+```
+
+A matrix counts only when every one of its jobs passed. A pull request's run never counts, and neither does a run whose commit holds other files. Whatever the build takes from outside the repository is in the key, because the built files are. A check that reads something else, such as a live site, gets no such `if`. The job that ships must accept a skipped check as it accepts a passed one.
+
+## Release several repositories as one
+
+```sh
+node lib/release-all.mjs order release.json   # which parts ship side by side
+node lib/release-all.mjs plan release.json    # every plan at once; nothing changes
+node lib/release-all.mjs ship release.json    # each part as soon as what it waits for is live
+node lib/release-all.mjs dev release.json     # the same order on dev, with no approval
+```
+
+The list names each repository, what it waits for, and what only a person can prove once it's live:
+
+```json
+{ "owner": "acme", "parts": {
+  "infra": {},
+  "orders": { "after": ["infra"], "gate": "Sign in to orders with a real passkey" },
+  "shop": { "after": ["orders"] } } }
+```
+
+`plan` starts every repository's plan on `main` together and keeps each approval in a file beside the list. Read the plans. `ship` then hands each repository its own approval, in order: `orders` starts when `infra` is live, and anything that waits for neither ships beside them. After `orders`, it stops for the gate. `confirm release.json orders` says a person has done it, and `ship` goes on. A part that fails holds back only what waits for it, and running `ship` again never ships a part twice.
+
+Each repository's own workflow still decides everything: it refuses an approval for another commit, files, or plan. This only starts the runs and waits. Keep the list outside this repository when it names private ones.
 
 ## Test
 
