@@ -128,6 +128,10 @@ jobs:
 
 Give each workflow of checks a `concurrency` group with its name and branch and `cancel-in-progress: true`, so a newer push replaces an older one's checks. Never set that on a job that deploys.
 
+## One commit in each repository
+
+Every `uses:` of this repository, in every workflow, names the same release's commit. Run `scripts/cicd pins` among the checks; it stops when two differ, before a release by hand does.
+
 ## Don't repeat the checks a release already passed
 
 A release's commit is usually checked twice: on its release branch, and again when its plan runs on `main`. `passed` skips the second time. The job that builds marks the run with a key of the commit's files and the built files, and asks which checks an earlier run with the same key passed.

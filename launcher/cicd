@@ -3,10 +3,19 @@
 # scripts/cicd - Runs a tool of neon1-cicd-core at the exact commit that .github/workflows/deploy.yml names, so a deploy by hand and one
 # from GitHub use the same code. Copied from launcher/cicd there.
 # Usage: scripts/cicd <tool> [arguments], such as scripts/cicd together.mjs back dev
+#        scripts/cicd pins    stops unless every workflow names the same commit of neon1-cicd-core. Run it among the checks
 set -euo pipefail
 
 stop() { echo "cicd: $1" >&2; exit 1; }
 tool=${1:-}; shift || true
+if [ "$tool" = pins ]; then
+  cd "$(dirname "$0")/.."
+  used=$(grep -rE '^[^#]*neon1llc/neon1-cicd-core[^[:space:]]*@' .github --include='*.yml' --include='*.yaml' || true)
+  pins=$(grep -oE 'neon1llc/neon1-cicd-core[^[:space:]]*@[^[:space:]]+' <<<"$used" | sed 's/.*@//' | sort -u || true)
+  [[ "$pins" =~ ^[0-9a-f]{40}$ ]] && exit 0
+  echo "$used" >&2
+  stop "every workflow has to name the same commit of neon1-cicd-core"
+fi
 [[ "$tool" =~ ^[a-z-]+\.(sh|mjs)$ ]] || stop "name a tool, such as together.mjs"
 if [ -z "${CICD_CORE:-}" ]; then
   pins=$(grep -oE 'neon1llc/neon1-cicd-core[^[:space:]]*@[^[:space:]]+' "$(dirname "$0")/../.github/workflows/deploy.yml" | sed 's/.*@//' | sort -u || true)

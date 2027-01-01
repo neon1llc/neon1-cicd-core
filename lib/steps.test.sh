@@ -144,3 +144,13 @@ echo "uses: neon1llc/neon1-cicd-core/publish@$(git -C "$work/core" rev-parse HEA
 no "two versions in one workflow are refused" scripts/cicd say.sh
 printf 'uses: neon1llc/neon1-cicd-core/start@main\nuses: neon1llc/neon1-cicd-core/record@%s\n' "$pin" > .github/workflows/deploy.yml
 no "so is a branch beside a commit" scripts/cicd say.sh
+
+# Every workflow names one commit, not only deploy.yml: a second one stops a release by hand the day it reaches deploy.yml
+rm .github/workflows/*.yml
+no "pins: workflows that name no version are refused" scripts/cicd pins
+echo "      - uses: neon1llc/neon1-cicd-core/start@$pin # v1" > .github/workflows/deploy.yml
+echo "        uses: neon1llc/neon1-cicd-core/passed@$pin" > .github/workflows/states.yml
+echo "# once neon1llc/neon1-cicd-core/passed@main" >> .github/workflows/states.yml
+yes "pins: one commit everywhere passes, comments aside" scripts/cicd pins
+echo "      - uses: neon1llc/neon1-cicd-core/passed@$(git -C "$work/core" rev-parse HEAD)" >> .github/workflows/states.yml
+no "pins: another commit in another workflow is refused" scripts/cicd pins

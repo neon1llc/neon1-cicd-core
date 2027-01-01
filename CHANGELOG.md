@@ -2,10 +2,11 @@
 
 Releases use `v0.MINOR.PATCH` until the first complete release, v1.0.0. Repositories call these steps at a release's full commit.
 
-## Unreleased
+## v0.2.0 - 2026-12-31
 
 - `lib/release-all.mjs` releases several repositories as one. Every plan starts together, and each part ships as soon as the parts it waits for are live.
 - `passed` says which checks already passed on the same commit and build, so a release's plan doesn't repeat them.
+- `scripts/cicd pins` stops when two workflows name different commits of this repository. A repository calls `passed` from this release on, so it needs no second commit.
 
 ## v0.1.2 - 2026-12-30
 
