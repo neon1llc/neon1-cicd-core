@@ -1,0 +1,40 @@
+# passed/action.yml - Says which checks already passed on exactly these files. Use it in the job that builds, after the build, or before a
+# check that builds for itself. It needs actions: read.
+
+name: Find the checks these files already passed
+description: Skips a check that passed in an earlier run of the same commit's files and the same built files
+inputs:
+  built:
+    description: The folders that were built, separated by spaces
+    default: ""
+  with:
+    description: What else decides the checks' result and is in neither the commit nor the build, such as the commit they compare with
+    default: ""
+  workflows:
+    description: Other workflow files whose jobs are the same checks under the same names, separated by spaces
+    default: ""
+outputs:
+  key:
+    description: The key of these files. Upload any small file as an artifact named tested-<key>, so a later run finds this one
+    value: ${{ steps.passed.outputs.key }}
+  passed:
+    description: The names of the checks that passed before on these files, as a JSON list
+    value: ${{ steps.passed.outputs.passed }}
+runs:
+  using: composite
+  steps:
+    - id: passed
+      shell: bash
+      env:
+        HERE: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        BUILT: ${{ inputs.built }}
+        WITH: ${{ inputs.with }}
+        WORKFLOWS: ${{ inputs.workflows }}
+      run: |
+        read -ra built <<< "$BUILT"
+        read -ra workflows <<< "$WORKFLOWS"
+        other=(); if [ -n "$WITH" ]; then other=(--with "$WITH"); fi
+        key=$("$HERE/../lib/passed.mjs" key "${other[@]}" "${built[@]}")
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        "$HERE/../lib/passed.mjs" find "$key" "${workflows[@]}"
